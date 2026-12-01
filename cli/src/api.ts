@@ -26,6 +26,10 @@ export interface Gate {
   payment?: "listed" | "declared" | null;
 }
 
+/** MCP extensions a server may use: apps (UI views), skills, tasks, events. */
+export const EXTENSIONS = ["apps", "skills", "tasks", "events"] as const;
+export type Extension = (typeof EXTENSIONS)[number];
+
 export interface SearchResult {
   name: string;
   title?: string | null;
@@ -34,6 +38,7 @@ export interface SearchResult {
   quality_score?: number | null;
   quality_flags?: string[];
   owner_verified?: boolean;
+  extensions?: string[];
 }
 
 export class ApiError extends Error {
@@ -49,24 +54,43 @@ export class ApiError extends Error {
 export interface Api {
   gate(name: string, rules: Record<string, string>): Promise<Gate>;
   connection(name: string, target: string): Promise<Connection>;
-  search(q: string, limit: number): Promise<SearchResult[]>;
+  /** `extensions`: servers must use every one named. */
+  search(q: string, limit: number, extensions?: Extension[]): Promise<SearchResult[]>;
 }
 
-export function createApi(opts: { baseUrl?: string | undefined; apiKey?: string | undefined; fetch?: typeof fetch; version: string }): Api {
+export function createApi(opts: {
+  baseUrl?: string | undefined;
+  apiKey?: string | undefined;
+  fetch?: typeof fetch;
+  version: string;
+}): Api {
   const base = (opts.baseUrl ?? DEFAULT_API).replace(/\/+$/, "");
   const f = opts.fetch ?? fetch;
   const get = async <T>(path: string): Promise<T> => {
-    const headers: Record<string, string> = { accept: "application/json", "user-agent": `protogridctl/${opts.version}` };
+    const headers: Record<string, string> = {
+      accept: "application/json",
+      "user-agent": `protogridctl/${opts.version}`,
+    };
     if (opts.apiKey) headers["x-api-key"] = opts.apiKey;
     const res = await f(`${base}${path}`, { headers });
     const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!res.ok) throw new ApiError(res.status, typeof body?.["error"] === "string" ? body["error"] : null, typeof body?.["message"] === "string" ? body["message"] : `HTTP ${res.status}`);
+    if (!res.ok)
+      throw new ApiError(
+        res.status,
+        typeof body?.["error"] === "string" ? body["error"] : null,
+        typeof body?.["message"] === "string" ? body["message"] : `HTTP ${res.status}`,
+      );
     return body as T;
   };
   const enc = encodeURIComponent;
   return {
     gate: (name, rules) => get<Gate>(`/v1/servers/${enc(name)}/gate?${new URLSearchParams(rules)}`),
     connection: (name, target) => get<Connection>(`/v1/servers/${enc(name)}/connection?target=${enc(target)}`),
-    search: async (q, limit) => (await get<{ results: SearchResult[] }>(`/v1/search?${new URLSearchParams({ q, limit: String(limit) })}`)).results,
+    search: async (q, limit, extensions = []) =>
+      (
+        await get<{ results: SearchResult[] }>(
+          `/v1/search?${new URLSearchParams({ q, limit: String(limit), ...(extensions.length ? { extensions: extensions.join(",") } : {}) })}`,
+        )
+      ).results,
   };
 }

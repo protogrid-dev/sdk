@@ -9,7 +9,15 @@ import type { Env } from "./clients.js";
 import type { Deps } from "./commands.js";
 import { hasTomlServer, withoutTomlServer, withTomlServer } from "./files.js";
 
-const pass: Gate = { server: "io.github.acme/mail", pass: true, failed: [], quality: { score: 88, label: "good", flags: [] }, trust: { score: 90, flags: [] }, class: "R1", owner_verified: true };
+const pass: Gate = {
+  server: "io.github.acme/mail",
+  pass: true,
+  failed: [],
+  quality: { score: 88, label: "good", flags: [] },
+  trust: { score: 90, flags: [] },
+  class: "R1",
+  owner_verified: true,
+};
 
 /** The API's answer for each target, for a remote that needs a bearer token. */
 function remote(target: string): Connection {
@@ -22,9 +30,20 @@ function remote(target: string): Connection {
         : target === "vscode"
           ? { servers: { mail: entry } }
           : target === "opencode"
-            ? { $schema: "https://opencode.ai/config.json", mcp: { mail: { type: "remote", url: "https://mail.acme.dev/mcp", headers: entry.headers } } }
+            ? {
+                $schema: "https://opencode.ai/config.json",
+                mcp: { mail: { type: "remote", url: "https://mail.acme.dev/mcp", headers: entry.headers } },
+              }
             : { mcpServers: { mail: entry } };
-  return { server: "io.github.acme/mail", key: "mail", kind: "remote", class: "R1", content_type: typeof connection === "string" ? "text/plain" : "application/json", connection, secrets: [{ name: "MAIL_TOKEN", where: "header:Authorization" }] };
+  return {
+    server: "io.github.acme/mail",
+    key: "mail",
+    kind: "remote",
+    class: "R1",
+    content_type: typeof connection === "string" ? "text/plain" : "application/json",
+    connection,
+    secrets: [{ name: "MAIL_TOKEN", where: "header:Authorization" }],
+  };
 }
 
 let home: string;
@@ -35,14 +54,37 @@ let conn: (target: string) => Connection;
 let answers: { confirm: boolean[]; secret: string[] };
 let interactive: boolean;
 let claudeCalls: string[][];
+let searched: { q: string; limit: number; extensions: string[] }[] = [];
 
 const api: Api = {
   gate: async (name, rules) => {
     if (name === "io.github.acme/missing") throw new ApiError(404, "not_found", "no such server");
-    return { ...gate, ...(rules["min_quality"] && Number(rules["min_quality"]) > (gate.quality.score ?? 0) ? { pass: false, failed: [...gate.failed, { rule: "min_quality", detail: `quality ${gate.quality.score} is under ${rules["min_quality"]}` }] } : {}) };
+    return {
+      ...gate,
+      ...(rules["min_quality"] && Number(rules["min_quality"]) > (gate.quality.score ?? 0)
+        ? {
+            pass: false,
+            failed: [
+              ...gate.failed,
+              { rule: "min_quality", detail: `quality ${gate.quality.score} is under ${rules["min_quality"]}` },
+            ],
+          }
+        : {}),
+    };
   },
   connection: async (_name, target) => conn(target),
-  search: async () => [{ name: "io.github.acme/mail", title: "Mail", connection_class: "R1", quality_score: 88 }],
+  search: async (q, limit, extensions = []) => {
+    searched.push({ q, limit, extensions });
+    return [
+      {
+        name: "io.github.acme/mail",
+        title: "Mail",
+        connection_class: "R1",
+        quality_score: 88,
+        extensions: extensions.length ? ["apps", "skills"] : [],
+      },
+    ];
+  },
 };
 
 const run = (...argv: string[]) => {
@@ -51,7 +93,11 @@ const run = (...argv: string[]) => {
     api,
     env,
     out: (l) => void lines.push(l),
-    prompter: { interactive, confirm: async () => answers.confirm.shift() ?? false, secret: async () => answers.secret.shift() ?? "" },
+    prompter: {
+      interactive,
+      confirm: async () => answers.confirm.shift() ?? false,
+      secret: async () => answers.secret.shift() ?? "",
+    },
     runClaude: (args) => (claudeCalls.push(args), { status: 0, notFound: false, stderr: "" }),
   };
   return main(argv, deps);
@@ -80,18 +126,29 @@ describe("add", () => {
     writeFileSync(path, JSON.stringify({ mcpServers: { other: { url: "https://x.dev" } }, theme: "dark" }));
     answers.secret = ['s3cr"et'];
     expect(await run("add", "io.github.acme/mail", "--client", "cursor")).toBe(0);
-    expect(json(path)).toEqual({ mcpServers: { other: { url: "https://x.dev" }, mail: { type: "http", url: "https://mail.acme.dev/mcp", headers: { Authorization: 'Bearer s3cr"et' } } }, theme: "dark" });
+    expect(json(path)).toEqual({
+      mcpServers: {
+        other: { url: "https://x.dev" },
+        mail: { type: "http", url: "https://mail.acme.dev/mcp", headers: { Authorization: 'Bearer s3cr"et' } },
+      },
+      theme: "dark",
+    });
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(`${path}.bak`, "utf8")).mcpServers.mail).toBeUndefined();
     expect(lines.join("\n")).not.toContain("s3cr");
   });
 
   it("keeps the placeholder with --no-prompt or without a terminal, and says what to fill in", async () => {
-    for (const [flag, tty] of [["--no-prompt", true], ["--yes", false]] as const) {
+    for (const [flag, tty] of [
+      ["--no-prompt", true],
+      ["--yes", false],
+    ] as const) {
       interactive = tty;
       lines = [];
       expect(await run("add", "io.github.acme/mail", "--client", "gemini", flag)).toBe(0);
-      expect(json(join(home, ".gemini", "settings.json")).mcpServers.mail.headers.Authorization).toBe("Bearer ${MAIL_TOKEN}");
+      expect(json(join(home, ".gemini", "settings.json")).mcpServers.mail.headers.Authorization).toBe(
+        "Bearer ${MAIL_TOKEN}",
+      );
       expect(lines.join("\n")).toContain("Fill in before use: ${MAIL_TOKEN}");
     }
   });
@@ -149,21 +206,29 @@ describe("add", () => {
     expect(await run("add", "io.github.acme/mail", "--client", "opencode", "--dry-run")).toBe(0);
     expect(existsSync(join(home, ".config", "opencode", "opencode.json"))).toBe(false);
     expect(answers.secret).toEqual(["never"]);
-    expect(lines.join("\n")).toContain("Would add \"mail\"");
+    expect(lines.join("\n")).toContain('Would add "mail"');
   });
 
   it("starts a new opencode file with its schema", async () => {
     expect(await run("add", "io.github.acme/mail", "--client", "opencode", "--no-prompt")).toBe(0);
-    expect(json(join(home, ".config", "opencode", "opencode.json"))).toMatchObject({ $schema: "https://opencode.ai/config.json", mcp: { mail: { type: "remote" } } });
+    expect(json(join(home, ".config", "opencode", "opencode.json"))).toMatchObject({
+      $schema: "https://opencode.ai/config.json",
+      mcp: { mail: { type: "remote" } },
+    });
   });
 
   it("replaces Codex's table and its subtables, keeps the rest, and names the variable Codex reads", async () => {
     const path = join(home, ".codex", "config.toml");
     mkdirSync(join(home, ".codex"));
-    writeFileSync(path, 'model = "o4"\n\n[mcp_servers.mail]\nurl = "https://old"\n\n[mcp_servers.mail.env]\nX = "1"\n\n[mcp_servers.other]\nurl = "https://o"\n');
+    writeFileSync(
+      path,
+      'model = "o4"\n\n[mcp_servers.mail]\nurl = "https://old"\n\n[mcp_servers.mail.env]\nX = "1"\n\n[mcp_servers.other]\nurl = "https://o"\n',
+    );
     expect(await run("add", "io.github.acme/mail", "--client", "codex", "--yes")).toBe(0);
     const text = readFileSync(path, "utf8");
-    expect(text).toBe('model = "o4"\n\n[mcp_servers.other]\nurl = "https://o"\n\n[mcp_servers.mail]\nurl = "https://mail.acme.dev/mcp"\nbearer_token_env_var = "MAIL_TOKEN"\n');
+    expect(text).toBe(
+      'model = "o4"\n\n[mcp_servers.other]\nurl = "https://o"\n\n[mcp_servers.mail]\nurl = "https://mail.acme.dev/mcp"\nbearer_token_env_var = "MAIL_TOKEN"\n',
+    );
     expect(lines.join("\n")).toContain("Codex reads MAIL_TOKEN from the environment");
     expect(await run("remove", "mail", "--client", "codex")).toBe(0);
     expect(readFileSync(path, "utf8")).toBe('model = "o4"\n\n[mcp_servers.other]\nurl = "https://o"\n');
@@ -172,21 +237,42 @@ describe("add", () => {
   it("adds through `claude mcp add-json` for Claude Code's user scope, never a shell", async () => {
     answers.secret = ["tok"];
     expect(await run("add", "io.github.acme/mail", "--client", "claude-code")).toBe(0);
-    expect(claudeCalls).toEqual([["mcp", "add-json", "mail", JSON.stringify({ type: "http", url: "https://mail.acme.dev/mcp", headers: { Authorization: "Bearer tok" } }), "--scope", "user"]]);
+    expect(claudeCalls).toEqual([
+      [
+        "mcp",
+        "add-json",
+        "mail",
+        JSON.stringify({ type: "http", url: "https://mail.acme.dev/mcp", headers: { Authorization: "Bearer tok" } }),
+        "--scope",
+        "user",
+      ],
+    ]);
   });
 
   it("points Claude Desktop to its connectors for a remote server, and writes local ones", async () => {
     expect(await run("add", "io.github.acme/mail", "--client", "claude-desktop", "--no-prompt")).toBe(0);
     expect(lines.join("\n")).toContain("Add custom connector, URL https://mail.acme.dev/mcp");
     expect(existsSync(join(home, ".config", "Claude", "claude_desktop_config.json"))).toBe(false);
-    conn = () => ({ server: "io.github.acme/files", key: "files", kind: "package", class: "L0", content_type: "application/json", connection: { mcpServers: { files: { command: "npx", args: ["-y", "files-mcp@1.0.0"] } } }, secrets: [] });
+    conn = () => ({
+      server: "io.github.acme/files",
+      key: "files",
+      kind: "package",
+      class: "L0",
+      content_type: "application/json",
+      connection: { mcpServers: { files: { command: "npx", args: ["-y", "files-mcp@1.0.0"] } } },
+      secrets: [],
+    });
     expect(await run("add", "io.github.acme/files", "--client", "claude-desktop")).toBe(0);
     expect(json(join(home, ".config", "Claude", "claude_desktop_config.json")).mcpServers.files.command).toBe("npx");
     expect(lines.join("\n")).toContain("runs as a local package");
   });
 
   it("warns before installing an address on Smithery's closed hosting", async () => {
-    conn = () => ({ ...remote("cursor"), connection: { mcpServers: { mail: { type: "http", url: "https://server.smithery.ai/acme/mail/mcp" } } }, secrets: [] });
+    conn = () => ({
+      ...remote("cursor"),
+      connection: { mcpServers: { mail: { type: "http", url: "https://server.smithery.ai/acme/mail/mcp" } } },
+      secrets: [],
+    });
     interactive = false;
     expect(await run("add", "io.github.acme/mail", "--client", "cursor")).toBe(3);
     expect(lines.join("\n")).toContain("Smithery's hosting");
@@ -218,6 +304,15 @@ describe("remove and search", () => {
     expect(await run("search", "send", "mail")).toBe(0);
     expect(lines[0]).toBe("io.github.acme/mail  R1 · quality 88");
   });
+
+  it("keeps servers that use every MCP extension named, and says which they use", async () => {
+    searched = [];
+    expect(await run("search", "send", "mail", "--extensions", "skills, apps")).toBe(0);
+    expect(searched).toEqual([{ q: "send mail", limit: 10, extensions: ["skills", "apps"] }]);
+    expect(lines[0]).toBe("io.github.acme/mail  R1 · quality 88 · uses apps, skills");
+    expect(await run("search", "mail", "--extensions", "skills,widgets")).toBe(2);
+    expect(await run("search", "mail", "--extensions", "")).toBe(2);
+  });
 });
 
 describe("Codex tables", () => {
@@ -226,6 +321,6 @@ describe("Codex tables", () => {
     expect(hasTomlServer(text, "my.mail")).toBe(true);
     expect(hasTomlServer(text, "mail")).toBe(false);
     expect(withoutTomlServer(text, "my.mail")).toBe('[mcp_servers.mail2]\nurl = "b"\n');
-    expect(withTomlServer("", "x", "[mcp_servers.x]\nurl = \"u\"\n")).toBe('[mcp_servers.x]\nurl = "u"\n');
+    expect(withTomlServer("", "x", '[mcp_servers.x]\nurl = "u"\n')).toBe('[mcp_servers.x]\nurl = "u"\n');
   });
 });

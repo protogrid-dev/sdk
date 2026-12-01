@@ -13,6 +13,7 @@ Clients: `cursor`, `vscode`, `claude-code`, `claude-desktop`, `gemini`, `codex`,
 - Keys and tokens are asked for without echo and written only to your client's config file. Nothing you type is sent to protogrid.
 - Every other entry in the file is kept; the previous file stays as `<file>.bak`. A file with comments is never rewritten.
 - `--scope project` writes the project's file, `--dry-run` shows the change and writes nothing, `remove` takes an entry out.
+- `search --extensions skills` keeps servers that use every MCP extension named (`apps`, `skills`, `tasks`, `events`).
 
 Node.js 20 or later, no dependencies, no account. Full guide: [docs.protogrid.dev/guides/install-cli](https://docs.protogrid.dev/guides/install-cli/).
 

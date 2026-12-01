@@ -1,6 +1,6 @@
 {
   "name": "protogridctl",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Add MCP servers to Cursor, VS Code, Claude Code, Claude Desktop, Gemini CLI, Codex, opencode and Goose from the protogrid registry, checked before they are installed.",
   "license": "MIT",
   "type": "module",

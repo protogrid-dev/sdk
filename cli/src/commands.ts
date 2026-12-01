@@ -3,9 +3,20 @@
  * tests run it end to end on temporary directories.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { ApiError, type Api, type Connection } from "./api.js";
+import { ApiError, type Api, type Connection, type Extension } from "./api.js";
 import { CLIENTS, findClient, type ClientSpec, type Env, type Location, type Scope } from "./clients.js";
-import { ConfigError, hasJsonEntry, hasTomlServer, jsonText, readJsonConfig, withJsonEntry, withoutJsonEntry, withoutTomlServer, withTomlServer, writeConfig } from "./files.js";
+import {
+  ConfigError,
+  hasJsonEntry,
+  hasTomlServer,
+  jsonText,
+  readJsonConfig,
+  withJsonEntry,
+  withoutJsonEntry,
+  withoutTomlServer,
+  withTomlServer,
+  writeConfig,
+} from "./files.js";
 import type { Prompter } from "./prompt.js";
 
 export interface Deps {
@@ -53,21 +64,28 @@ function client(id: string): ClientSpec {
 
 function located(c: ClientSpec, env: Env, scope: Scope): Location {
   const loc = c.locate(env, scope);
-  if (!loc) throw new CliError(`${c.label} has no ${scope} configuration; use --scope ${scope === "user" ? "project" : "user"}`, 2);
+  if (!loc)
+    throw new CliError(
+      `${c.label} has no ${scope} configuration; use --scope ${scope === "user" ? "project" : "user"}`,
+      2,
+    );
   return loc;
 }
 
 const apiMessage = (e: unknown, name: string): CliError => {
-  if (e instanceof ApiError && e.status === 404) return new CliError(`no server named "${name}" in the registry; try: protogridctl search <words>`, 1);
+  if (e instanceof ApiError && e.status === 404)
+    return new CliError(`no server named "${name}" in the registry; try: protogridctl search <words>`, 1);
   if (e instanceof ApiError) return new CliError(`the registry answered ${e.status}: ${e.message}`, 1);
   return new CliError(`the registry could not be reached: ${(e as Error).message}`, 1);
 };
 
 /** Replaces `${NAME}` in every string of `value` with the answers given. */
 function fill(value: unknown, answers: Map<string, string>, escape: (s: string) => string = (s) => s): unknown {
-  if (typeof value === "string") return value.replace(/\$\{([^}]+)\}/g, (all, n: string) => (answers.has(n) ? escape(answers.get(n)!) : all));
+  if (typeof value === "string")
+    return value.replace(/\$\{([^}]+)\}/g, (all, n: string) => (answers.has(n) ? escape(answers.get(n)!) : all));
   if (Array.isArray(value)) return value.map((v) => fill(v, answers, escape));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, answers, escape)]));
+  if (value && typeof value === "object")
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, answers, escape)]));
   return value;
 }
 
@@ -79,7 +97,10 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
   const loc = located(c, d.env, o.scope);
 
   // 1. Check the server before anything is written.
-  const rules: Record<string, string> = { no_fail: "tools.hidden_text,tools.poisoning", exclude_quality_flags: "known-vulns" };
+  const rules: Record<string, string> = {
+    no_fail: "tools.hidden_text,tools.poisoning",
+    exclude_quality_flags: "known-vulns",
+  };
   if (o.minQuality != null) rules["min_quality"] = String(o.minQuality);
   let gate;
   try {
@@ -88,13 +109,19 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
     throw apiMessage(e, name);
   }
   d.out(`${gate.server}`);
-  d.out(`  quality ${gate.quality.score == null ? "not scored yet" : `${gate.quality.score}${gate.quality.label ? ` (${gate.quality.label})` : ""}`} · trust ${gate.trust.score ?? "-"} · ${gate.class}: ${CLASS_TEXT[gate.class] ?? gate.class} · owner ${gate.owner_verified ? "verified" : "not verified"}`);
-  if (gate.payment) d.out(`  charges per call (${gate.payment === "listed" ? "listed with prices in an x402 Bazaar" : "the server says so"}): your client needs a wallet that pays x402`);
+  d.out(
+    `  quality ${gate.quality.score == null ? "not scored yet" : `${gate.quality.score}${gate.quality.label ? ` (${gate.quality.label})` : ""}`} · trust ${gate.trust.score ?? "-"} · ${gate.class}: ${CLASS_TEXT[gate.class] ?? gate.class} · owner ${gate.owner_verified ? "verified" : "not verified"}`,
+  );
+  if (gate.payment)
+    d.out(
+      `  charges per call (${gate.payment === "listed" ? "listed with prices in an x402 Bazaar" : "the server says so"}): your client needs a wallet that pays x402`,
+    );
   if (!gate.pass) {
     for (const f of gate.failed) d.out(`  ! ${f.detail}`);
     if (gate.failed.some((f) => HARD_RULES.has(f.rule))) throw new CliError("not installed", 3);
     if (!o.yes) {
-      if (!d.prompter.interactive) throw new CliError("not installed: the checks above failed; rerun with --yes to install anyway", 3);
+      if (!d.prompter.interactive)
+        throw new CliError("not installed: the checks above failed; rerun with --yes to install anyway", 3);
       if (!(await d.prompter.confirm("Install it anyway?"))) throw new CliError("not installed", 3);
     }
   }
@@ -104,7 +131,8 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
   try {
     conn = await d.api.connection(name, c.target);
   } catch (e) {
-    if (e instanceof ApiError && [403, 409, 410].includes(e.status)) throw new CliError(`no connection offered: ${e.message}`, 1);
+    if (e instanceof ApiError && [403, 409, 410].includes(e.status))
+      throw new CliError(`no connection offered: ${e.message}`, 1);
     throw apiMessage(e, name);
   }
   if (conn.kind === "bundle") {
@@ -115,16 +143,22 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
   const entry = loc.format === "toml" || loc.format === "print" ? null : (generic?.[conn.key] ?? null);
   if (c.localOnly && conn.kind === "remote") {
     const url = (entry as { url?: string } | null)?.url;
-    d.out(`${c.label} adds remote servers as connectors, not in its config file: Settings > Connectors > Add custom connector${url ? `, URL ${url}` : ""}.`);
+    d.out(
+      `${c.label} adds remote servers as connectors, not in its config file: Settings > Connectors > Add custom connector${url ? `, URL ${url}` : ""}.`,
+    );
     return;
   }
-  if (loc.format !== "toml" && loc.format !== "print" && !entry) throw new CliError("the registry returned no entry for this client", 1);
+  if (loc.format !== "toml" && loc.format !== "print" && !entry)
+    throw new CliError("the registry returned no entry for this client", 1);
   const text = typeof conn.connection === "string" ? conn.connection : "";
   // Smithery closed its hosting on 2026-10-31: such an address no longer answers.
   if (/https?:\/\/(server\.smithery\.ai|[^/"\s]*\.run\.tools)(\/|:|"|$)/i.test(entry ? JSON.stringify(entry) : text)) {
-    d.out("  ! this address is on Smithery's hosting, closed on 31 October 2026, so it no longer answers; see https://docs.protogrid.dev/guides/moving-from-smithery/");
+    d.out(
+      "  ! this address is on Smithery's hosting, closed on 31 October 2026, so it no longer answers; see https://docs.protogrid.dev/guides/moving-from-smithery/",
+    );
     if (!o.yes) {
-      if (!d.prompter.interactive) throw new CliError("not installed: the address no longer answers; rerun with --yes to install anyway", 3);
+      if (!d.prompter.interactive)
+        throw new CliError("not installed: the address no longer answers; rerun with --yes to install anyway", 3);
       if (!(await d.prompter.confirm("Install it anyway?"))) throw new CliError("not installed", 3);
     }
   }
@@ -136,7 +170,9 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
   const answers = new Map<string, string>();
   if (inline.length > 0 && o.prompt && d.prompter.interactive && !o.dryRun && loc.format !== "print") {
     for (const s of inline) {
-      const v = await d.prompter.secret(`${s.name} (${s.where}, written only to your ${c.label} config; empty keeps the placeholder): `);
+      const v = await d.prompter.secret(
+        `${s.name} (${s.where}, written only to your ${c.label} config; empty keeps the placeholder): `,
+      );
       if (v) answers.set(s.name, v);
     }
   }
@@ -158,7 +194,11 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
       return;
     }
     const r = d.runClaude(args);
-    if (r.notFound) throw new CliError(`the claude command was not found; run: claude mcp add-json ${conn.key} '${JSON.stringify(entry)}' --scope user`, 1);
+    if (r.notFound)
+      throw new CliError(
+        `the claude command was not found; run: claude mcp add-json ${conn.key} '${JSON.stringify(entry)}' --scope user`,
+        1,
+      );
     if (r.status !== 0) throw new CliError(`claude mcp add-json failed: ${r.stderr.trim() || `exit ${r.status}`}`, 1);
     d.out(`Added "${conn.key}" to Claude Code (user scope).`);
   } else {
@@ -180,8 +220,10 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
       throw e;
     }
     if (exists && !o.yes && !o.dryRun) {
-      if (!d.prompter.interactive) throw new CliError(`"${conn.key}" is already in ${path}; rerun with --yes to replace it`, 1);
-      if (!(await d.prompter.confirm(`"${conn.key}" is already in ${path}. Replace it?`))) throw new CliError("left as it was", 1);
+      if (!d.prompter.interactive)
+        throw new CliError(`"${conn.key}" is already in ${path}; rerun with --yes to replace it`, 1);
+      if (!(await d.prompter.confirm(`"${conn.key}" is already in ${path}. Replace it?`)))
+        throw new CliError("left as it was", 1);
     }
     if (o.dryRun) {
       d.out(`Would ${exists ? "replace" : "add"} "${conn.key}" in ${path}:`);
@@ -189,17 +231,29 @@ export async function add(name: string, o: AddOptions, d: Deps): Promise<void> {
       return;
     }
     const { backup } = writeConfig(path, content, { secret });
-    d.out(`${exists ? "Replaced" : "Added"} "${conn.key}" in ${path}${backup ? ` (previous file kept as ${backup})` : ""}.`);
+    d.out(
+      `${exists ? "Replaced" : "Added"} "${conn.key}" in ${path}${backup ? ` (previous file kept as ${backup})` : ""}.`,
+    );
   }
 
-  if (missing.length > 0) d.out(`Fill in before use: ${missing.map((s) => `\${${s.name}}`).join(", ")} (${missing.map((s) => s.where).join(", ")}).`);
-  if (fromEnv.length > 0) d.out(`${c.label} reads ${fromEnv.map((s) => s.name).join(", ")} from the environment: set ${fromEnv.length === 1 ? "it" : "them"} before starting it.`);
+  if (missing.length > 0)
+    d.out(
+      `Fill in before use: ${missing.map((s) => `\${${s.name}}`).join(", ")} (${missing.map((s) => s.where).join(", ")}).`,
+    );
+  if (fromEnv.length > 0)
+    d.out(
+      `${c.label} reads ${fromEnv.map((s) => s.name).join(", ")} from the environment: set ${fromEnv.length === 1 ? "it" : "them"} before starting it.`,
+    );
   if (conn.kind === "package") d.out("This server runs as a local package on your machine when the client starts it.");
   if (gate.class === "R2") d.out(`${c.label} will open a sign-in page the first time it connects.`);
   d.out(`Restart ${c.label} or reload its MCP servers to use it.`);
 }
 
-export async function remove(nameOrKey: string, o: { client: string; scope: Scope; dryRun: boolean }, d: Deps): Promise<void> {
+export async function remove(
+  nameOrKey: string,
+  o: { client: string; scope: Scope; dryRun: boolean },
+  d: Deps,
+): Promise<void> {
   const c = client(o.client);
   const loc = located(c, d.env, o.scope);
   // A registry name gives the key the API used when adding it; anything else is taken as the key itself.
@@ -215,7 +269,8 @@ export async function remove(nameOrKey: string, o: { client: string; scope: Scop
   if (loc.format === "command") {
     if (o.dryRun) return d.out(`Would run: claude mcp remove ${key} --scope user`);
     const r = d.runClaude(["mcp", "remove", key, "--scope", "user"]);
-    if (r.notFound) throw new CliError(`the claude command was not found; run: claude mcp remove ${key} --scope user`, 1);
+    if (r.notFound)
+      throw new CliError(`the claude command was not found; run: claude mcp remove ${key} --scope user`, 1);
     if (r.status !== 0) throw new CliError(`claude mcp remove failed: ${r.stderr.trim() || `exit ${r.status}`}`, 1);
     return d.out(`Removed "${key}" from Claude Code (user scope).`);
   }
@@ -239,16 +294,23 @@ export async function remove(nameOrKey: string, o: { client: string; scope: Scop
   }
 }
 
-export async function search(q: string, limit: number, d: Deps): Promise<void> {
+export async function search(q: string, limit: number, d: Deps, extensions: Extension[] = []): Promise<void> {
   let results;
   try {
-    results = await d.api.search(q, limit);
+    results = await d.api.search(q, limit, extensions);
   } catch (e) {
     throw apiMessage(e, q);
   }
   if (results.length === 0) return d.out("No servers found.");
   for (const r of results) {
-    const facts = [r.connection_class, r.quality_score != null ? `quality ${r.quality_score}` : null, r.owner_verified ? "owner verified" : null, ...(r.quality_flags ?? [])].filter(Boolean);
+    const uses = r.extensions?.length ? `uses ${[...r.extensions].sort().join(", ")}` : null;
+    const facts = [
+      r.connection_class,
+      r.quality_score != null ? `quality ${r.quality_score}` : null,
+      r.owner_verified ? "owner verified" : null,
+      uses,
+      ...(r.quality_flags ?? []),
+    ].filter(Boolean);
     d.out(`${r.name}  ${facts.join(" · ")}`);
     const about = (r.title || r.description || "").replace(/\s+/g, " ").trim();
     if (about) d.out(`  ${about.length > 110 ? `${about.slice(0, 107)}...` : about}`);
@@ -260,7 +322,13 @@ export function listClients(d: Deps): void {
   for (const c of CLIENTS) {
     const where = (s: Scope) => {
       const l = c.locate(d.env, s);
-      return !l ? "-" : l.format === "command" ? "claude mcp add-json" : l.format === "print" ? `${l.path} (printed, not written)` : l.path!;
+      return !l
+        ? "-"
+        : l.format === "command"
+          ? "claude mcp add-json"
+          : l.format === "print"
+            ? `${l.path} (printed, not written)`
+            : l.path!;
     };
     d.out(`${c.id.padEnd(15)} ${c.label}`);
     d.out(`  user:    ${where("user")}`);
