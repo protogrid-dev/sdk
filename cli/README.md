@@ -15,6 +15,6 @@ Clients: `cursor`, `vscode`, `claude-code`, `claude-desktop`, `gemini`, `codex`,
 - `--scope project` writes the project's file, `--dry-run` shows the change and writes nothing, `remove` takes an entry out.
 - `search --extensions skills` keeps servers that use every MCP extension named (`apps`, `skills`, `tasks`, `events`).
 
-Node.js 20 or later, no dependencies, no account. Full guide: [docs.protogrid.dev/guides/install-cli](https://docs.protogrid.dev/guides/install-cli/).
+Node.js 20 or later and no account; its one dependency is protogrid's own [`@protogrid/sdk`](https://www.npmjs.com/package/@protogrid/sdk), which has none. Full guide: [docs.protogrid.dev/guides/install-cli](https://docs.protogrid.dev/guides/install-cli/).
 
 MIT licensed.

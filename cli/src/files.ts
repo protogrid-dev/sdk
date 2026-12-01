@@ -3,7 +3,16 @@
  * plain JSON (VS Code allows comments) is refused rather than rewritten. Every write keeps the previous file as
  * `<file>.bak` and replaces the file in one rename.
  */
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 
 export class ConfigError extends Error {}
@@ -16,9 +25,12 @@ export function readJsonConfig(path: string): Record<string, unknown> | null {
   try {
     doc = JSON.parse(text);
   } catch {
-    throw new ConfigError(`${path} is not plain JSON (comments or trailing commas?), so it is left untouched; add the entry by hand`);
+    throw new ConfigError(
+      `${path} is not plain JSON (comments or trailing commas?), so it is left untouched; add the entry by hand`,
+    );
   }
-  if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new ConfigError(`${path} does not hold a JSON object; left untouched`);
+  if (!doc || typeof doc !== "object" || Array.isArray(doc))
+    throw new ConfigError(`${path} does not hold a JSON object; left untouched`);
   return doc as Record<string, unknown>;
 }
 
@@ -26,7 +38,8 @@ export function readJsonConfig(path: string): Record<string, unknown> | null {
 function servers(doc: Record<string, unknown>, rootKey: string, path: string): Record<string, unknown> {
   const s = doc[rootKey];
   if (s === undefined) return {};
-  if (!s || typeof s !== "object" || Array.isArray(s)) throw new ConfigError(`"${rootKey}" in ${path} is not an object; left untouched`);
+  if (!s || typeof s !== "object" || Array.isArray(s))
+    throw new ConfigError(`"${rootKey}" in ${path} is not an object; left untouched`);
   return s as Record<string, unknown>;
 }
 
@@ -34,20 +47,30 @@ export function hasJsonEntry(doc: Record<string, unknown> | null, rootKey: strin
   return !!doc && Object.hasOwn(servers(doc, rootKey, path), key);
 }
 
-export function withJsonEntry(doc: Record<string, unknown> | null, rootKey: string, key: string, entry: unknown, path: string, newFile: Record<string, unknown> = {}): Record<string, unknown> {
+export function withJsonEntry(
+  doc: Record<string, unknown> | null,
+  rootKey: string,
+  key: string,
+  entry: unknown,
+  path: string,
+  newFile: Record<string, unknown> = {},
+): Record<string, unknown> {
   const base = doc ?? { ...newFile };
   return { ...base, [rootKey]: { ...servers(base, rootKey, path), [key]: entry } };
 }
 
-export function withoutJsonEntry(doc: Record<string, unknown>, rootKey: string, key: string, path: string): Record<string, unknown> {
+export function withoutJsonEntry(
+  doc: Record<string, unknown>,
+  rootKey: string,
+  key: string,
+  path: string,
+): Record<string, unknown> {
   const rest = { ...servers(doc, rootKey, path) };
   delete rest[key];
   return { ...doc, [rootKey]: rest };
 }
 
 // ---------- Codex TOML ----------
-
-const tomlKey = (key: string) => (/^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key));
 
 /** The header lines of `[mcp_servers.<key>]` and its subtables (`[mcp_servers.<key>.env]`), bare or quoted. */
 function ownsHeader(line: string, key: string): boolean {
@@ -79,8 +102,6 @@ export function withTomlServer(text: string, key: string, block: string): string
   const kept = withoutTomlServer(text, key).replace(/\s+$/, "");
   return `${kept ? `${kept}\n\n` : ""}${block.replace(/\s+$/, "")}\n`;
 }
-
-export { tomlKey };
 
 // ---------- writing ----------
 

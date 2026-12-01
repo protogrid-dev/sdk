@@ -42,7 +42,9 @@ jobs:
       - run: pnpm test
       - name: check tag matches package version
         run: test "cli-v$(node -p 'require("./cli/package.json").version')" = "${{ github.ref_name }}"
-      - run: pnpm --filter protogridctl run build
+      - name: check the SDK version it needs is on npm
+        run: npm view "@protogrid/sdk@$(node -p 'require("./cli/package.json").dependencies["@protogrid/sdk"]')" version | grep -q .
+      - run: pnpm --filter @protogrid/sdk run build && pnpm --filter protogridctl run build
       - run: cd cli && npm publish --provenance --access public
   ai-sdk:
     if: startsWith(github.ref_name, 'ai-sdk-v')

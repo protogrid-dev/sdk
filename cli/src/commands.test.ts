@@ -3,13 +3,13 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ApiError, type Api, type Connection, type Gate } from "./api.js";
+import { ProtogridError, type Api, type Connection, type Gate } from "./api.js";
 import { main } from "./cli.js";
 import type { Env } from "./clients.js";
 import type { Deps } from "./commands.js";
 import { hasTomlServer, withoutTomlServer, withTomlServer } from "./files.js";
 
-const pass: Gate = {
+const pass = {
   server: "io.github.acme/mail",
   pass: true,
   failed: [],
@@ -17,7 +17,7 @@ const pass: Gate = {
   trust: { score: 90, flags: [] },
   class: "R1",
   owner_verified: true,
-};
+} as unknown as Gate;
 
 /** The API's answer for each target, for a remote that needs a bearer token. */
 function remote(target: string): Connection {
@@ -43,49 +43,48 @@ function remote(target: string): Connection {
     content_type: typeof connection === "string" ? "text/plain" : "application/json",
     connection,
     secrets: [{ name: "MAIL_TOKEN", where: "header:Authorization" }],
-  };
+  } as unknown as Connection;
 }
 
 let home: string;
 let cwd: string;
 let lines: string[];
+/** What went to the error stream. */
+let errors: string[];
 let gate: Gate;
 let conn: (target: string) => Connection;
 let answers: { confirm: boolean[]; secret: string[] };
 let interactive: boolean;
 let claudeCalls: string[][];
-let searched: { q: string; limit: number; extensions: string[] }[] = [];
+let searched: { q: string; limit?: number; extensions?: string[] }[] = [];
 
-const api: Api = {
-  gate: async (name, rules) => {
-    if (name === "io.github.acme/missing") throw new ApiError(404, "not_found", "no such server");
+/** A scripted registry standing in for the SDK's client: what protogridctl reads of each answer. */
+const api = {
+  gate: async (name: string, rules: { min_quality?: number }) => {
+    if (name === "io.github.acme/missing")
+      throw new ProtogridError(404, { error: "not_found", message: "no such server" });
     return {
       ...gate,
-      ...(rules["min_quality"] && Number(rules["min_quality"]) > (gate.quality.score ?? 0)
+      ...(rules.min_quality != null && rules.min_quality > (gate.quality.score ?? 0)
         ? {
             pass: false,
             failed: [
               ...gate.failed,
-              { rule: "min_quality", detail: `quality ${gate.quality.score} is under ${rules["min_quality"]}` },
+              { rule: "min_quality", detail: `quality ${gate.quality.score} is under ${rules.min_quality}` },
             ],
           }
         : {}),
     };
   },
-  connection: async (_name, target) => conn(target),
-  search: async (q, limit, extensions = []) => {
-    searched.push({ q, limit, extensions });
-    return [
-      {
-        name: "io.github.acme/mail",
-        title: "Mail",
-        connection_class: "R1",
-        quality_score: 88,
-        extensions: extensions.length ? ["apps", "skills"] : [],
-      },
-    ];
+  getConnection: async (_name: string, target: string) => conn(target),
+  search: async (p: { q: string; limit?: number; extensions?: string[] }) => {
+    searched.push({ q: p.q, limit: p.limit, extensions: p.extensions });
+    const extensions = p.extensions?.length ? ["apps", "skills"] : [];
+    return {
+      results: [{ name: "io.github.acme/mail", title: "Mail", connection_class: "R1", quality_score: 88, extensions }],
+    };
   },
-};
+} as unknown as Api;
 
 const run = (...argv: string[]) => {
   const env: Env = { home, cwd, platform: "linux", xdgConfig: join(home, ".config") };
@@ -93,6 +92,7 @@ const run = (...argv: string[]) => {
     api,
     env,
     out: (l) => void lines.push(l),
+    err: (l) => void errors.push(l),
     prompter: {
       interactive,
       confirm: async () => answers.confirm.shift() ?? false,
@@ -108,6 +108,7 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "pgctl-home-"));
   cwd = mkdtempSync(join(tmpdir(), "pgctl-cwd-"));
   lines = [];
+  errors = [];
   gate = pass;
   conn = remote;
   answers = { confirm: [], secret: [] };
@@ -278,6 +279,26 @@ describe("add", () => {
     expect(lines.join("\n")).toContain("Smithery's hosting");
     expect(existsSync(join(home, ".cursor", "mcp.json"))).toBe(false);
     expect(await run("add", "io.github.acme/mail", "--client", "cursor", "--yes")).toBe(0);
+  });
+
+  it("asks once when the checks fail and the address is on Smithery's closed hosting", async () => {
+    gate = { ...pass, pass: false, failed: [{ rule: "no_fail", detail: "tools.hidden_text fails" }] };
+    conn = () => ({
+      ...remote("cursor"),
+      connection: { mcpServers: { mail: { type: "http", url: "https://server.smithery.ai/acme/mail/mcp" } } },
+      secrets: [],
+    });
+    interactive = false;
+    expect(await run("add", "io.github.acme/mail", "--client", "cursor")).toBe(3);
+    expect(lines.join("\n")).toContain("Smithery's hosting");
+    expect(errors).toEqual([
+      "protogridctl: not installed: the checks above failed; the address no longer answers; rerun with --yes to install anyway",
+    ]);
+    interactive = true;
+    answers.confirm = [true];
+    expect(await run("add", "io.github.acme/mail", "--client", "cursor")).toBe(0);
+    expect(answers.confirm).toEqual([]);
+    expect(existsSync(join(home, ".cursor", "mcp.json"))).toBe(true);
   });
 
   it("prints Goose's YAML instead of editing it", async () => {
