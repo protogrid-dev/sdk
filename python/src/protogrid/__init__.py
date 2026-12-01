@@ -21,6 +21,7 @@ from .types import (
     ListToolsResponse,
     Quality,
     QualityCheck,
+    Extension,
     QualityFlag,
     QualityResponse,
     ReadinessItem,
@@ -37,6 +38,6 @@ __all__ = [
     "ConsentHandler", "FileTokenStore", "MemoryTokenStore", "TokenStore", "has_tokens", "loopback_consent", "manual_consent", "oauth_provider",
     "MissingSecretsError", "placeholders_in", "substitute_secrets",
     "META_NS", "CheckResponse", "CheckResult", "DirectoryReadiness", "ReadinessItem", "ConnectionClass", "ConnectionResponse", "ConnectionTarget", "Descriptor", "ListToolsResponse", "SearchResponse", "SearchResult", "TrustFlag",
-    "QualityFlag", "Quality", "QualityCheck", "QualityResponse", "ChangesResponse", "ToolChange", "GateResponse", "DependenciesResponse", "DependencyPackage", "DependencyAdvisory",
+    "Extension", "QualityFlag", "Quality", "QualityCheck", "QualityResponse", "ChangesResponse", "ToolChange", "GateResponse", "DependenciesResponse", "DependencyPackage", "DependencyAdvisory",
 ]
-__version__ = "0.4.5"
+__version__ = "0.4.6"

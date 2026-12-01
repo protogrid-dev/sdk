@@ -7,6 +7,7 @@ import type {
   DependenciesResponse,
   Descriptor,
   ErrorBody,
+  Extension,
   GateResponse,
   GateRules,
   ListToolsResponse,
@@ -59,6 +60,8 @@ export interface SearchParams {
   owner_verified?: boolean;
   /** `false` leaves out servers that charge per call, `true` keeps only them. */
   paid?: boolean;
+  /** MCP extensions a server must all use, e.g. `["skills"]` or `["apps"]` for servers with UI views. */
+  extensions?: Extension[];
 }
 
 export class ProtogridError extends Error {
@@ -82,7 +85,14 @@ export class ProtogridError extends Error {
 function refuse(method: string, args: Record<string, unknown>): Promise<never> | undefined {
   for (const [arg, value] of Object.entries(args)) {
     if (typeof value !== "string" || value.trim() === "") {
-      const got = value === null ? "null" : Array.isArray(value) ? "an array" : typeof value === "string" ? "an empty string" : typeof value;
+      const got =
+        value === null
+          ? "null"
+          : Array.isArray(value)
+            ? "an array"
+            : typeof value === "string"
+              ? "an empty string"
+              : typeof value;
       return Promise.reject(new TypeError(`${method} needs ${arg} as a non-empty string, got ${got}`));
     }
   }
@@ -95,7 +105,9 @@ export class ProtogridClient {
   private readonly apiKey: string | undefined;
   constructor(private readonly opts: ClientOptions = {}) {
     this.base = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
-    this.apiKey = opts.apiKey ?? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PROTOGRID_API_KEY;
+    this.apiKey =
+      opts.apiKey ??
+      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PROTOGRID_API_KEY;
     this.fetchImpl = opts.fetch ?? globalThis.fetch;
     if (!this.fetchImpl) throw new Error("no fetch available; pass one in ClientOptions.fetch");
   }
@@ -104,7 +116,9 @@ export class ProtogridClient {
   search(params: SearchParams | string): Promise<SearchResponse> {
     if (typeof params === "string") params = { q: params };
     if (typeof params?.q !== "string" || params.q.trim() === "") {
-      return Promise.reject(new TypeError('search needs a query: search("send an email") or search({ q: "send an email", ... })'));
+      return Promise.reject(
+        new TypeError('search needs a query: search("send an email") or search({ q: "send an email", ... })'),
+      );
     }
     const q = new URLSearchParams({ q: params.q });
     if (params.limit != null) q.set("limit", String(params.limit));
@@ -119,6 +133,7 @@ export class ProtogridClient {
     if (params.exclude_quality_flags?.length) q.set("exclude_quality_flags", params.exclude_quality_flags.join(","));
     if (params.owner_verified != null) q.set("owner_verified", String(params.owner_verified));
     if (params.paid != null) q.set("paid", String(params.paid));
+    if (params.extensions?.length) q.set("extensions", params.extensions.join(","));
     return this.get(`/v1/search?${q}`);
   }
 
@@ -220,8 +235,14 @@ export class ProtogridClient {
     if (bad) return bad;
     const deadline = Date.now() + (opts.waitMs ?? 90_000);
     const waitS = () => Math.max(0, Math.min(MAX_CHECK_WAIT_S, Math.floor((deadline - Date.now()) / 1000)));
-    let c = await this.request<CheckResponse>("POST", `/v1/check?wait=${waitS()}`, opts.fresh ? { url, fresh: true } : { url }, waitS());
-    while ((c.status === "queued" || c.status === "running") && waitS() > 0) c = await this.getCheck(c.id, { waitS: waitS() });
+    let c = await this.request<CheckResponse>(
+      "POST",
+      `/v1/check?wait=${waitS()}`,
+      opts.fresh ? { url, fresh: true } : { url },
+      waitS(),
+    );
+    while ((c.status === "queued" || c.status === "running") && waitS() > 0)
+      c = await this.getCheck(c.id, { waitS: waitS() });
     return c;
   }
 
@@ -246,7 +267,12 @@ export class ProtogridClient {
       if (this.apiKey) headers.authorization = `Bearer ${this.apiKey}`;
       if (this.opts.userAgent) headers["user-agent"] = this.opts.userAgent;
       if (body !== undefined) headers["content-type"] = "application/json";
-      const res = await this.fetchImpl(`${this.base}${path}`, { method, headers, signal: controller.signal, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+      const res = await this.fetchImpl(`${this.base}${path}`, {
+        method,
+        headers,
+        signal: controller.signal,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
       const text = await res.text();
       let parsed: unknown = null;
       try {
@@ -256,7 +282,11 @@ export class ProtogridClient {
       }
       if (!res.ok) {
         const ra = res.headers.get("retry-after");
-        throw new ProtogridError(res.status, (parsed as ErrorBody | null) ?? { error: `http_${res.status}`, message: text.slice(0, 200) }, ra ? Number(ra) * 1000 : null);
+        throw new ProtogridError(
+          res.status,
+          (parsed as ErrorBody | null) ?? { error: `http_${res.status}`, message: text.slice(0, 200) },
+          ra ? Number(ra) * 1000 : null,
+        );
       }
       return parsed as T;
     } finally {

@@ -54,6 +54,8 @@ export interface RegistryScript {
   kinds?: Record<string, "remote" | "package">;
   /** Per server: the connection class (default R1). */
   classes?: Record<string, string>;
+  /** Per server: the MCP extensions its search result names. */
+  extensions?: Record<string, string[]>;
   toolsHash?: string | null;
 }
 
@@ -79,7 +81,10 @@ export function fakeRegistry(
         query: "",
         mode: "keyword",
         count: 0,
-        results: (script.order ?? []).map((name) => ({ name })),
+        results: (script.order ?? []).map((name) => ({
+          name,
+          ...(script.extensions?.[name] ? { extensions: script.extensions[name] } : {}),
+        })),
         next_actions: [],
       });
     const m = /^\/v1\/servers\/([^/]+)\/(gate|connection)$/.exec(url.pathname);

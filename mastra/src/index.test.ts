@@ -110,6 +110,7 @@ describe("searchTool and gateTool", () => {
   it("search the registry, and check a server with the rules given here, not the model's", async () => {
     const { registry: reg, seen } = registry({
       order: ["io.github.acme/mail"],
+      extensions: { "io.github.acme/mail": ["skills"] },
       gates: {
         "io.github.acme/mail": { pass: false, failed: [{ rule: "min_quality", detail: "quality 90 is under 95" }] },
       },
@@ -118,10 +119,15 @@ describe("searchTool and gateTool", () => {
       protogrid_search: searchTool({ registry: reg }),
       protogrid_gate: gateTool({ registry: reg, rules: { min_quality: 95 } }),
     };
-    const s = await agent(callThenAnswer("protogrid_search", { query: "send mail" }), tools).generate("find", {
-      maxSteps: 2,
+    const s = await agent(
+      callThenAnswer("protogrid_search", { query: "send mail", extensions: ["skills"] }),
+      tools,
+    ).generate("find", { maxSteps: 2 });
+    expect((results(s)[0]!.result as { name: string; extensions: string[] }[])[0]).toMatchObject({
+      name: "io.github.acme/mail",
+      extensions: ["skills"],
     });
-    expect((results(s)[0]!.result as { name: string }[])[0]!.name).toBe("io.github.acme/mail");
+    expect(seen.find((r) => r.url.pathname === "/v1/search")!.url.searchParams.get("extensions")).toBe("skills");
     const g = await agent(callThenAnswer("protogrid_gate", { server: "io.github.acme/mail" }), tools).generate(
       "check",
       { maxSteps: 2 },

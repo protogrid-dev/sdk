@@ -13,6 +13,8 @@ ConnectionTarget = Literal["mcpServers", "vscode", "cursor", "claude-code-cli", 
 #: Raised when a dependency check fails (never on a warning). No flag is not "no vulnerabilities":
 #: remote-only servers publish no package.
 QualityFlag = Literal["known-vulns", "outdated-mcp-sdk", "hidden-text", "tool-poisoning"]
+# MCP extensions a server uses: apps (UI views), skills, tasks, events.
+Extension = Literal["apps", "skills", "tasks", "events"]
 TrustFlag = Literal["multi-version-spam", "duplicate-repo", "no-repository", "no-connection", "deprecated", "unreachable", "blocked", "deleted"]
 
 #: Reverse-DNS namespace of protogrid.dev under ``_meta``.
@@ -40,6 +42,8 @@ class _SearchResultOptional(TypedDict, total=False):
     owner_verified: bool
     # Charges per call: "listed" with prices in an x402 Bazaar, "declared" by the server; None when nothing says so.
     payment: Literal["listed", "declared"] | None
+    # MCP extensions the server uses (registries from 2026-11-30 on).
+    extensions: list[Extension]
 
 
 class SearchResult(_SearchResultOptional):

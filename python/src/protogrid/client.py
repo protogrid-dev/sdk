@@ -9,7 +9,7 @@ import time
 
 import httpx
 
-from .types import ChangesResponse, CheckResponse, ConnectionClass, ConnectionResponse, ConnectionTarget, DependenciesResponse, Descriptor, GateResponse, ListToolsResponse, QualityFlag, QualityResponse, SearchResponse, ToolEntry, TrustFlag
+from .types import ChangesResponse, CheckResponse, ConnectionClass, ConnectionResponse, ConnectionTarget, DependenciesResponse, Descriptor, Extension, GateResponse, ListToolsResponse, QualityFlag, QualityResponse, SearchResponse, ToolEntry, TrustFlag
 
 
 #: The public registry. Pass ``base_url="http://localhost:8080"`` for a self-hosted or local stack.
@@ -44,6 +44,7 @@ def _search_params(
     exclude_quality_flags: Sequence[str] | None = None,
     owner_verified: bool | None = None,
     paid: bool | None = None,
+    extensions: Sequence[str] | None = None,
 ) -> dict[str, str]:
     p: dict[str, str] = {"q": q}
     if limit is not None:
@@ -70,6 +71,8 @@ def _search_params(
         p["owner_verified"] = "true" if owner_verified else "false"
     if paid is not None:
         p["paid"] = "true" if paid else "false"
+    if extensions:
+        p["extensions"] = ",".join(extensions)
     return p
 
 
@@ -189,11 +192,13 @@ class ProtogridClient(_Base):
         exclude_quality_flags: Sequence[QualityFlag] | None = None,
         owner_verified: bool | None = None,
         paid: bool | None = None,
+        extensions: Sequence[Extension] | None = None,
     ) -> SearchResponse:
         """Searches servers by intent. ``min_quality`` leaves unscored servers out; ``exclude_quality_flags``
         such as ``["known-vulns"]`` drops servers whose dependency checks fail; ``owner_verified=True`` keeps
-        servers whose owner proved control of the namespace (not an audit)."""
-        return self._get("/v1/search", _search_params(q, limit, class_, transport, category, min_trust, flags, exclude_flags, min_quality, quality_flags, exclude_quality_flags, owner_verified, paid))
+        servers whose owner proved control of the namespace (not an audit); ``extensions=["skills"]`` keeps servers
+        that use every MCP extension named (``apps`` for UI views, ``skills``, ``tasks``, ``events``)."""
+        return self._get("/v1/search", _search_params(q, limit, class_, transport, category, min_trust, flags, exclude_flags, min_quality, quality_flags, exclude_quality_flags, owner_verified, paid, extensions))
 
     def get_server(self, name: str, *, schemas: bool = False) -> Descriptor:
         return self._get(self._server_path(name), {"schemas": "true"} if schemas else None)
@@ -315,11 +320,13 @@ class AsyncProtogridClient(_Base):
         exclude_quality_flags: Sequence[QualityFlag] | None = None,
         owner_verified: bool | None = None,
         paid: bool | None = None,
+        extensions: Sequence[Extension] | None = None,
     ) -> SearchResponse:
         """Searches servers by intent. ``min_quality`` leaves unscored servers out; ``exclude_quality_flags``
         such as ``["known-vulns"]`` drops servers whose dependency checks fail; ``owner_verified=True`` keeps
-        servers whose owner proved control of the namespace (not an audit)."""
-        return await self._get("/v1/search", _search_params(q, limit, class_, transport, category, min_trust, flags, exclude_flags, min_quality, quality_flags, exclude_quality_flags, owner_verified, paid))
+        servers whose owner proved control of the namespace (not an audit); ``extensions=["skills"]`` keeps servers
+        that use every MCP extension named (``apps`` for UI views, ``skills``, ``tasks``, ``events``)."""
+        return await self._get("/v1/search", _search_params(q, limit, class_, transport, category, min_trust, flags, exclude_flags, min_quality, quality_flags, exclude_quality_flags, owner_verified, paid, extensions))
 
     async def get_server(self, name: str, *, schemas: bool = False) -> Descriptor:
         return await self._get(self._server_path(name), {"schemas": "true"} if schemas else None)

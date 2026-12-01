@@ -15,12 +15,13 @@ import {
   type LoadRules,
   type ProtogridClient,
   type SearchResult,
+  type Extension,
 } from "@protogrid/sdk";
 import { dynamicTool, jsonSchema, tool, type JSONSchema7, type Tool, type ToolSet } from "ai";
 
 export { LoadReport, NoServerLoaded, type LoadRules, type Skipped } from "@protogrid/sdk";
 
-const CLIENT = { name: "protogrid-ai-sdk", version: "0.1.1" };
+const CLIENT = { name: "protogrid-ai-sdk", version: "0.1.2" };
 
 export type LoadToolsOptions = Omit<LoadOptions, "clientInfo">;
 
@@ -131,6 +132,8 @@ export interface ServerSummary {
   quality_score: number | null;
   quality_flags: string[];
   owner_verified: boolean;
+  /** MCP extensions the server uses: apps (UI views), skills, tasks, events. */
+  extensions: string[];
   tools: string[];
 }
 export type RegistryFailure = { error: string; status: number };
@@ -153,6 +156,7 @@ function summary(r: SearchResult): ServerSummary {
     quality_score: r.quality_score ?? null,
     quality_flags: r.quality_flags ?? [],
     owner_verified: r.owner_verified ?? false,
+    extensions: r.extensions ?? [],
     tools: (r.matched_tools ?? []).map((t) => t.name).slice(0, 5),
   };
 }
@@ -160,12 +164,12 @@ function summary(r: SearchResult): ServerSummary {
 /** `protogrid_search`: finds MCP servers by what they do, with what decides the choice for each. */
 export function searchTool(
   opts: RegistryToolOptions = {},
-): Tool<{ query: string; limit?: number }, ServerSummary[] | RegistryFailure> {
+): Tool<{ query: string; limit?: number; extensions?: Extension[] }, ServerSummary[] | RegistryFailure> {
   const reg = registryOf(opts);
   return tool({
     description:
-      "Find MCP servers by what they do. Returns for each: its registry name, connection class (R0 nothing to set up, R1 needs a key, R2 needs a sign-in, L0 a local package), quality score and flags, whether its owner is verified, and the tools that matched.",
-    inputSchema: jsonSchema<{ query: string; limit?: number }>({
+      "Find MCP servers by what they do. Returns for each: its registry name, connection class (R0 nothing to set up, R1 needs a key, R2 needs a sign-in, L0 a local package), quality score and flags, whether its owner is verified, the MCP extensions it uses (apps for UI views, skills, tasks, events), and the tools that matched.",
+    inputSchema: jsonSchema<{ query: string; limit?: number; extensions?: Extension[] }>({
       type: "object",
       properties: {
         query: {
@@ -174,13 +178,22 @@ export function searchTool(
             "What the MCP server should do, in plain words, such as 'send an email' or 'query a postgres database'.",
         },
         limit: { type: "integer", minimum: 1, maximum: 20, default: 5, description: "How many servers to return." },
+        extensions: {
+          type: "array",
+          items: { type: "string", enum: ["apps", "skills", "tasks", "events"] },
+          maxItems: 4,
+          description:
+            "MCP extensions a server must all use, such as ['skills'], or ['apps'] for servers that show UI views.",
+        },
       },
       required: ["query"],
       additionalProperties: false,
     }),
-    execute: async ({ query, limit }): Promise<ServerSummary[] | RegistryFailure> => {
+    execute: async ({ query, limit, extensions }): Promise<ServerSummary[] | RegistryFailure> => {
       try {
-        return (await reg.search({ q: query, limit: limit ?? 5 })).results.map(summary);
+        return (
+          await reg.search({ q: query, limit: limit ?? 5, ...(extensions?.length ? { extensions } : {}) })
+        ).results.map(summary);
       } catch (e) {
         return failure(e);
       }

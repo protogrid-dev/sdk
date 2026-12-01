@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.tools import BaseTool
 from protogrid import AsyncProtogridClient, ProtogridClient, ProtogridError
@@ -35,6 +35,11 @@ class _Registry(BaseTool):
 class SearchInput(BaseModel):
     query: str = Field(description="What the MCP server should do, in plain words, such as 'send an email' or 'query a postgres database'.")
     limit: int = Field(default=5, ge=1, le=20, description="How many servers to return.")
+    extensions: list[Literal["apps", "skills", "tasks", "events"]] = Field(
+        default_factory=list,
+        max_length=4,
+        description="MCP extensions a server must all use, such as ['skills'], or ['apps'] for servers that show UI views.",
+    )
 
 
 def _summary(r: dict[str, Any]) -> dict[str, Any]:
@@ -46,6 +51,7 @@ def _summary(r: dict[str, Any]) -> dict[str, Any]:
         "quality_score": r.get("quality_score"),
         "quality_flags": r.get("quality_flags", []),
         "owner_verified": r.get("owner_verified", False),
+        "extensions": r.get("extensions", []),
         "tools": [t["name"] for t in r.get("matched_tools", [])][:5],
     }
 
@@ -57,21 +63,21 @@ class ProtogridSearch(_Registry):
     description: str = (
         "Find MCP servers by what they do. Returns for each: its registry name, connection class (R0 nothing to set up, "
         "R1 needs a key, R2 needs a sign-in, L0 a local package), quality score and flags, whether its owner is verified, "
-        "and the tools that matched."
+        "the MCP extensions it uses (apps for UI views, skills, tasks, events), and the tools that matched."
     )
     args_schema: type[BaseModel] = SearchInput
 
-    def _run(self, query: str, limit: int = 5, **_: Any) -> str:
+    def _run(self, query: str, limit: int = 5, extensions: list[str] | None = None, **_: Any) -> str:
         try:
-            res = self._client().search(query, limit=limit)
+            res = self._client().search(query, limit=limit, extensions=extensions or None)
         except ProtogridError as e:
             return json.dumps({"error": e.code, "status": e.status})
         return json.dumps([_summary(r) for r in res["results"]], ensure_ascii=False)
 
-    async def _arun(self, query: str, limit: int = 5, **_: Any) -> str:
+    async def _arun(self, query: str, limit: int = 5, extensions: list[str] | None = None, **_: Any) -> str:
         async with self._aclient() as c:
             try:
-                res = await c.search(query, limit=limit)
+                res = await c.search(query, limit=limit, extensions=extensions or None)
             except ProtogridError as e:
                 return json.dumps({"error": e.code, "status": e.status})
         return json.dumps([_summary(r) for r in res["results"]], ensure_ascii=False)

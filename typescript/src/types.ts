@@ -6,10 +6,21 @@
 export type ConnectionClass = "R0" | "R1" | "R2" | "L0" | "unknown";
 export type AuthType = "none" | "api_key" | "oauth2" | "unknown";
 export type RemoteTransport = "streamable-http" | "sse";
-export type ConnectionTarget = "mcpServers" | "vscode" | "cursor" | "claude-code-cli" | "codex-toml" | "opencode" | "gemini" | "goose";
+export type ConnectionTarget =
+  "mcpServers" | "vscode" | "cursor" | "claude-code-cli" | "codex-toml" | "opencode" | "gemini" | "goose";
 /** Raised when a dependency check fails (never on a warning). No flag is not "no vulnerabilities": remote-only servers publish no package. */
 export type QualityFlag = "known-vulns" | "outdated-mcp-sdk" | "hidden-text" | "tool-poisoning";
-export type TrustFlag = "multi-version-spam" | "duplicate-repo" | "no-repository" | "no-connection" | "deprecated" | "unreachable" | "blocked" | "deleted";
+/** MCP extensions a server uses: `apps` (UI views), `skills`, `tasks`, `events`. */
+export type Extension = "apps" | "skills" | "tasks" | "events";
+export type TrustFlag =
+  | "multi-version-spam"
+  | "duplicate-repo"
+  | "no-repository"
+  | "no-connection"
+  | "deprecated"
+  | "unreachable"
+  | "blocked"
+  | "deleted";
 
 /** Reverse-DNS namespace of protogrid.dev under `_meta`. */
 export const META_NS = "dev.protogrid";
@@ -41,6 +52,8 @@ export interface SearchResult {
   owner_verified?: boolean;
   /** Charges per call: `listed` with prices in an x402 Bazaar, `declared` by the server; null when nothing says so. */
   payment?: "listed" | "declared" | null;
+  /** MCP extensions the server uses; absent from registries older than 2026-11-30. */
+  extensions?: Extension[];
   tool_count: number;
   score: number;
   matched_tools: { name: string; description: string }[];
@@ -79,9 +92,23 @@ export interface DescriptorRemote {
   transport: RemoteTransport;
   templated: boolean;
   headers: DescriptorHeader[];
-  auth: { type: AuthType; location: { header: string; scheme?: string } | null; secret_name: string | null; oauth: OAuthMetadata | null };
+  auth: {
+    type: AuthType;
+    location: { header: string; scheme?: string } | null;
+    secret_name: string | null;
+    oauth: OAuthMetadata | null;
+  };
   protocol: { supported_versions: string[]; stateless: boolean | null };
-  health: { reachable: boolean | null; uptime_30d: number | null; latency_ms_p50: number | null; latency_ms_p95?: number | null; daily_30d?: { date: string; probes: number; answered: number }[]; consecutive_failures: number; last_probe_at: string | null; last_ok_at: string | null };
+  health: {
+    reachable: boolean | null;
+    uptime_30d: number | null;
+    latency_ms_p50: number | null;
+    latency_ms_p95?: number | null;
+    daily_30d?: { date: string; probes: number; answered: number }[];
+    consecutive_failures: number;
+    last_probe_at: string | null;
+    last_ok_at: string | null;
+  };
 }
 
 export interface DescriptorPackage {
@@ -103,7 +130,11 @@ export interface Connectability {
   remotes: DescriptorRemote[];
   packages: DescriptorPackage[];
   /** Null when nothing says the server charges per call; never confirmed by a call. */
-  payment?: { per_call: "listed" | "declared"; tools: { name: string; price_usd: number | null; source: "listed" | "declared" }[]; capability: boolean } | null;
+  payment?: {
+    per_call: "listed" | "declared";
+    tools: { name: string; price_usd: number | null; source: "listed" | "declared" }[];
+    capability: boolean;
+  } | null;
 }
 
 export interface DescriptorTool {
@@ -174,7 +205,12 @@ export interface OfficialServer {
 export interface Descriptor {
   server: OfficialServer;
   _meta: {
-    "io.modelcontextprotocol.registry/official": { status?: string; isLatest?: boolean; publishedAt?: string; updatedAt?: string } | null;
+    "io.modelcontextprotocol.registry/official": {
+      status?: string;
+      isLatest?: boolean;
+      publishedAt?: string;
+      updatedAt?: string;
+    } | null;
     [k: `${string}/connectability`]: Connectability;
     [k: `${string}/tools`]: DescriptorTool[];
     [k: `${string}/trust`]: Trust;
@@ -291,7 +327,14 @@ export interface CheckResult {
     };
     server_info: { name: string | null; version: string | null };
     instructions: string | null;
-    tools: { name: string; title: string | null; description: string | null; annotations: Record<string, boolean | string> | null }[] | null;
+    tools:
+      | {
+          name: string;
+          title: string | null;
+          description: string | null;
+          annotations: Record<string, boolean | string> | null;
+        }[]
+      | null;
     tools_truncated: boolean;
     tools_omitted: number;
     redirects: { from: string; to: string; status: number }[];
@@ -374,7 +417,16 @@ export interface GateRules {
   paid?: boolean;
 }
 
-export type GateRule = "listing" | "min_quality" | "min_trust" | "no_fail" | "exclude_quality_flags" | "exclude_flags" | "class" | "owner_verified" | "paid";
+export type GateRule =
+  | "listing"
+  | "min_quality"
+  | "min_trust"
+  | "no_fail"
+  | "exclude_quality_flags"
+  | "exclude_flags"
+  | "class"
+  | "owner_verified"
+  | "paid";
 
 export interface GateResponse {
   server: string;

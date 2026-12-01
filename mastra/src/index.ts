@@ -16,11 +16,12 @@ import {
   type LoadRules,
   type ProtogridClient,
   type SearchResult,
+  type Extension,
 } from "@protogrid/sdk";
 
 export { LoadReport, NoServerLoaded, type LoadRules, type Skipped } from "@protogrid/sdk";
 
-const CLIENT = { name: "protogrid-mastra", version: "0.1.1" };
+const CLIENT = { name: "protogrid-mastra", version: "0.1.2" };
 
 export type LoadToolsOptions = Omit<LoadOptions, "clientInfo">;
 
@@ -120,6 +121,7 @@ function summary(r: SearchResult) {
     quality_score: r.quality_score ?? null,
     quality_flags: r.quality_flags ?? [],
     owner_verified: r.owner_verified ?? false,
+    extensions: r.extensions ?? [],
     tools: (r.matched_tools ?? []).map((t) => t.name).slice(0, 5),
   };
 }
@@ -130,7 +132,7 @@ export function searchTool(opts: RegistryToolOptions = {}): MastraTool {
   return createTool({
     id: "protogrid_search",
     description:
-      "Find MCP servers by what they do. Returns for each: its registry name, connection class (R0 nothing to set up, R1 needs a key, R2 needs a sign-in, L0 a local package), quality score and flags, whether its owner is verified, and the tools that matched.",
+      "Find MCP servers by what they do. Returns for each: its registry name, connection class (R0 nothing to set up, R1 needs a key, R2 needs a sign-in, L0 a local package), quality score and flags, whether its owner is verified, the MCP extensions it uses (apps for UI views, skills, tasks, events), and the tools that matched.",
     inputSchema: {
       type: "object",
       properties: {
@@ -140,14 +142,23 @@ export function searchTool(opts: RegistryToolOptions = {}): MastraTool {
             "What the MCP server should do, in plain words, such as 'send an email' or 'query a postgres database'.",
         },
         limit: { type: "integer", minimum: 1, maximum: 20, default: 5, description: "How many servers to return." },
+        extensions: {
+          type: "array",
+          items: { type: "string", enum: ["apps", "skills", "tasks", "events"] },
+          maxItems: 4,
+          description:
+            "MCP extensions a server must all use, such as ['skills'], or ['apps'] for servers that show UI views.",
+        },
       },
       required: ["query"],
       additionalProperties: false,
     } as never,
     execute: async (input) => {
-      const { query, limit } = input as { query: string; limit?: number };
+      const { query, limit, extensions } = input as { query: string; limit?: number; extensions?: Extension[] };
       try {
-        return (await reg.search({ q: query, limit: limit ?? 5 })).results.map(summary);
+        return (
+          await reg.search({ q: query, limit: limit ?? 5, ...(extensions?.length ? { extensions } : {}) })
+        ).results.map(summary);
       } catch (e) {
         if (e instanceof ProtogridError) return { error: e.code, status: e.status };
         throw e;

@@ -189,6 +189,10 @@ def test_search_quality_and_owner_filters_and_read_methods():
     assert seen[-1] == "http://reg/v1/search?q=db&owner_verified=false"
     c.search("db", paid=False)
     assert seen[-1] == "http://reg/v1/search?q=db&paid=false"
+    c.search("db", extensions=["skills", "apps"])
+    assert seen[-1] == "http://reg/v1/search?q=db&extensions=skills%2Capps"
+    c.search("db", extensions=[])
+    assert seen[-1] == "http://reg/v1/search?q=db"
     c.gate("io.github.acme/x", paid=False)
     assert seen[-1] == "http://reg/v1/servers/io.github.acme%2Fx/gate?paid=false"
     c.get_quality("io.github.acme/acme-mcp", days=30)
@@ -231,3 +235,23 @@ def test_fresh_check_only_when_asked_sync_and_async():
         {"url": "https://mcp.example.com/mcp"},
         {"url": "https://mcp.example.com/mcp", "fresh": True},
     ]
+
+
+def test_async_search_sends_extensions():
+    import asyncio
+
+    from protogrid import AsyncProtogridClient
+
+    seen: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(str(req.url))
+        return httpx.Response(200, json={"query": "db", "mode": "keyword", "count": 0, "results": [], "next_actions": []})
+
+    async def run():
+        async with AsyncProtogridClient("http://r.test", api_key="", transport=httpx.MockTransport(handler)) as a:
+            await a.search("db", extensions=["apps"])
+
+    asyncio.run(run())
+    assert seen == ["http://r.test/v1/search?q=db&extensions=apps"]
+

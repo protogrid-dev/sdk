@@ -120,15 +120,21 @@ describe("searchTool and gateTool", () => {
   it("search the registry, and check a server with the rules given here, not the model's", async () => {
     const { registry: reg, seen } = registry({
       order: ["io.github.acme/mail"],
+      extensions: { "io.github.acme/mail": ["skills"] },
       gates: {
         "io.github.acme/mail": { pass: false, failed: [{ rule: "min_quality", detail: "quality 90 is under 95" }] },
       },
     });
     const tools = [searchTool({ registry: reg }), gateTool({ registry: reg, rules: { min_quality: 95 } })];
-    const s = await createAgent({ model: callThenAnswer("protogrid_search", { query: "send mail" }), tools }).invoke({
-      messages: [{ role: "user", content: "find" }],
+    const s = await createAgent({
+      model: callThenAnswer("protogrid_search", { query: "send mail", extensions: ["skills"] }),
+      tools,
+    }).invoke({ messages: [{ role: "user", content: "find" }] });
+    expect(JSON.parse(toolMessages(s)[0]!.content as string)[0]).toMatchObject({
+      name: "io.github.acme/mail",
+      extensions: ["skills"],
     });
-    expect(JSON.parse(toolMessages(s)[0]!.content as string)[0].name).toBe("io.github.acme/mail");
+    expect(seen.find((r) => r.url.pathname === "/v1/search")!.url.searchParams.get("extensions")).toBe("skills");
     const g = await createAgent({
       model: callThenAnswer("protogrid_gate", { server: "io.github.acme/mail" }),
       tools,

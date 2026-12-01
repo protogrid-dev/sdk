@@ -17,7 +17,7 @@ SEEN: list[httpx.Request] = []
 def registry(request: httpx.Request) -> httpx.Response:
     SEEN.append(request)
     if request.url.path == "/v1/search":
-        return httpx.Response(200, json={"results": [{"name": "io.github.acme/mail", "title": "Mail", "description": "Send mail. " * 50, "connection_class": "R1", "quality_score": 88, "quality_flags": [], "owner_verified": True, "matched_tools": [{"name": "send"}]}]})
+        return httpx.Response(200, json={"results": [{"name": "io.github.acme/mail", "title": "Mail", "description": "Send mail. " * 50, "connection_class": "R1", "quality_score": 88, "quality_flags": [], "owner_verified": True, "extensions": ["skills"], "matched_tools": [{"name": "send"}]}]})
     if request.url.path.endswith("/gate"):
         return httpx.Response(200, json={"server": "io.github.acme/mail", "pass": False, "failed": [{"rule": "min_quality", "detail": "quality 88 is under 90"}], "quality": {"score": 88}, "class": "R1", "owner_verified": True, "tools_hash": "abc"})
     return httpx.Response(404, json={"error": "not_found"})
@@ -76,8 +76,19 @@ class TestGateStandard(ToolsUnitTests):
 
 async def test_search_returns_what_decides_the_choice():
     out = json.loads(await ScriptedSearch().ainvoke({"query": "send mail"}))
-    assert out == [{"name": "io.github.acme/mail", "title": "Mail", "description": ("Send mail. " * 50)[:300], "connection_class": "R1", "quality_score": 88, "quality_flags": [], "owner_verified": True, "tools": ["send"]}]
+    assert out == [{"name": "io.github.acme/mail", "title": "Mail", "description": ("Send mail. " * 50)[:300], "connection_class": "R1", "quality_score": 88, "quality_flags": [], "owner_verified": True, "extensions": ["skills"], "tools": ["send"]}]
     assert json.loads(ScriptedSearch().invoke({"query": "send mail"}))[0]["name"] == "io.github.acme/mail"
+    assert "extensions" not in SEEN[-1].url.params
+
+
+async def test_search_passes_the_extensions_the_model_asks_for():
+    SEEN.clear()
+    await ScriptedSearch().ainvoke({"query": "send mail", "extensions": ["skills", "apps"]})
+    assert SEEN[-1].url.params["extensions"] == "skills,apps"
+    ScriptedSearch().invoke({"query": "send mail", "extensions": ["apps"]})
+    assert SEEN[-1].url.params["extensions"] == "apps"
+    with pytest.raises(Exception):
+        ScriptedSearch().invoke({"query": "send mail", "extensions": ["widgets"]})
 
 
 async def test_gate_applies_the_owner_rules_whatever_the_model_asks():
