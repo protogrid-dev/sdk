@@ -30,7 +30,8 @@ def to_pydantic_ai(conn: ConnectionResponse, secrets: Secrets | None = None, *, 
 
     ``auth`` may be an ``httpx.Auth`` (e.g. :func:`protogrid.oauth.oauth_provider`) for R2 servers.
     """
-    from pydantic_ai.mcp import MCPToolset, SSETransport, StdioTransport, StreamableHttpTransport
+    from fastmcp.client.transports import SSETransport, StdioTransport, StreamableHttpTransport  # pydantic-ai's MCP client
+    from pydantic_ai.mcp import MCPToolset
 
     t = to_fastmcp_transport(conn, secrets)
     if t["kind"] == "stdio":

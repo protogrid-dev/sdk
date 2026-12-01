@@ -125,9 +125,11 @@ async def open_session(conn: ConnectionResponse, secrets: Secrets | None = None,
                     await session.initialize()
                     yield session
             return
-        from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+        import httpx2
+        from mcp.client.streamable_http import streamable_http_client
 
-        http = create_mcp_http_client(headers=headers, auth=auth)
+        # The transport's own defaults: a server may hold the response stream open, so reads wait longer.
+        http = httpx2.AsyncClient(headers=headers, auth=auth, timeout=httpx2.Timeout(30.0, read=300.0))
         async with http:
             async with streamable_http_client(entry["url"], http_client=http) as (read, write):
                 async with ClientSession(read, write, client_info=info, **session_kwargs) as session:

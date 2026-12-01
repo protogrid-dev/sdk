@@ -5,7 +5,7 @@ knowledge (design rule: SDKs are server-agnostic).
 """
 from __future__ import annotations
 
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, final
 
 ConnectionClass = Literal["R0", "R1", "R2", "L0", "unknown"]
 AuthType = Literal["none", "api_key", "oauth2", "unknown"]
@@ -74,46 +74,62 @@ class SecretRef(TypedDict):
     where: str
 
 
-class RemoteEntry(TypedDict, total=False):
-    type: Literal["http", "sse"]
+class _RemoteUrl(TypedDict):
     url: str
+
+
+@final
+class RemoteEntry(_RemoteUrl, total=False):
+    type: Literal["http", "sse"]
     headers: dict[str, str]
 
 
-class PackageEntry(TypedDict, total=False):
+class _PackageCommand(TypedDict):
     command: str
+
+
+@final
+class PackageEntry(_PackageCommand, total=False):
     args: list[str]
     env: dict[str, str]
 
 
+#: An entry has ``url`` (a remote) or ``command`` (a package): ``"url" in entry`` tells them apart.
 McpServersEntry = RemoteEntry | PackageEntry
 
+# The functional form, because the JSON key "class" is a Python keyword.
+_ConnectionFields = TypedDict(
+    "_ConnectionFields",
+    {
+        "server": str,
+        "key": str,
+        "kind": Literal["remote", "package", "bundle"],
+        "class": ConnectionClass,
+        "autonomous": bool,
+        "human_steps": list[str],
+        "target": ConnectionTarget,
+        "content_type": Literal["application/json", "text/plain"],
+        "connection": Any,
+        "secrets": list[SecretRef],
+        "placeholders": str,
+        "next_actions": list[NextAction],
+    },
+)
 
-class ConnectionResponse(TypedDict, total=False):
-    server: str
-    key: str
-    kind: Literal["remote", "package", "bundle"]
-    class_: ConnectionClass  # JSON key is "class"; use conn["class"]
-    autonomous: bool
-    human_steps: list[str]
-    target: ConnectionTarget
-    content_type: str
-    connection: Any
-    secrets: list[SecretRef]
+
+class ConnectionResponse(_ConnectionFields, total=False):
     auth_type: AuthType
     oauth: dict[str, Any]
-    placeholders: str
-    next_actions: list[NextAction]
 
 
-class ToolEntry(TypedDict, total=False):
+class ToolEntry(TypedDict):
     name: str
     title: str | None
     description: str
     input_schema: Any
     output_schema: Any
     annotations: Any
-    source: str
+    source: Literal["probe", "publisher"]
     observed_at: str
 
 

@@ -40,4 +40,4 @@ __all__ = [
     "META_NS", "CheckResponse", "CheckResult", "DirectoryReadiness", "ReadinessItem", "ConnectionClass", "ConnectionResponse", "ConnectionTarget", "Descriptor", "ListToolsResponse", "SearchResponse", "SearchResult", "TrustFlag",
     "Extension", "QualityFlag", "Quality", "QualityCheck", "QualityResponse", "ChangesResponse", "ToolChange", "GateResponse", "DependenciesResponse", "DependencyPackage", "DependencyAdvisory",
 ]
-__version__ = "0.4.6"
+__version__ = "0.4.7"

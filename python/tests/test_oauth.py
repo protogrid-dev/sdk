@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from protogrid import MemoryTokenStore, OAuthOptions, has_tokens, loopback_consent, manual_consent, open_session
+from protogrid.types import ConnectionResponse
 
 ACCESS = "tok-secret-1"
 TOOLS = [{"name": "whoami", "description": "returns the caller", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}}}]
@@ -38,7 +39,7 @@ class Servers:
         outer = self
 
         class H(BaseHTTPRequestHandler):
-            def log_message(self, *a): pass
+            def log_message(self, format, *args): pass
 
             def _json(self, code, body):
                 b = json.dumps(body).encode()
@@ -79,7 +80,7 @@ class Servers:
         outer = self
 
         class H(BaseHTTPRequestHandler):
-            def log_message(self, *a): pass
+            def log_message(self, format, *args): pass
 
             def _json(self, code, body, extra=None):
                 b = json.dumps(body).encode()
@@ -125,7 +126,7 @@ def servers():
     s.close()
 
 
-def conn_for(s: Servers) -> dict:
+def conn_for(s: Servers) -> ConnectionResponse:
     return {"server": "test.example/protected", "key": "protected", "kind": "remote", "class": "R2", "autonomous": False, "human_steps": ["oauth_consent_once"], "target": "mcpServers", "content_type": "application/json", "connection": {"mcpServers": {"protected": {"type": "http", "url": f"{s.rs_url}/mcp", "headers": {"Authorization": "${PROTECTED_TOKEN}"}}}}, "secrets": [{"name": "PROTECTED_TOKEN", "where": "header:Authorization"}], "auth_type": "oauth2", "placeholders": "", "next_actions": []}
 
 

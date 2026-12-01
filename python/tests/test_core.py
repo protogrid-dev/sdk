@@ -16,8 +16,9 @@ from protogrid import (
     to_fastmcp_transport,
     to_mcp_servers,
 )
+from protogrid.types import ConnectionResponse
 
-CONN = {
+CONN: ConnectionResponse = {
     "server": "io.github.acme/acme-mcp",
     "key": "acme-mcp",
     "kind": "remote",
@@ -50,7 +51,7 @@ def test_secrets_roundtrip():
 def test_formatters():
     assert to_mcp_servers(CONN, {"ACME_TOKEN": "x"}) == {"mcpServers": {"acme-mcp": {"type": "http", "url": "https://mcp.acme.dev/mcp", "headers": {"Authorization": "Bearer x"}}}}
     assert to_fastmcp_transport(CONN, {"ACME_TOKEN": "x"}) == {"kind": "streamable-http", "url": "https://mcp.acme.dev/mcp", "headers": {"Authorization": "Bearer x"}}
-    pkg = {**CONN, "kind": "package", "connection": {"mcpServers": {"acme-mcp": {"command": "npx", "args": ["-y", "x"], "env": {"T": "${T}"}}}}}
+    pkg: ConnectionResponse = {**CONN, "kind": "package", "connection": {"mcpServers": {"acme-mcp": {"command": "npx", "args": ["-y", "x"], "env": {"T": "${T}"}}}}}
     assert to_fastmcp_transport(pkg, {"T": "v"}) == {"kind": "stdio", "command": "npx", "args": ["-y", "x"], "env": {"T": "v"}}
     assert resolve_entry(pkg, {"T": "v"})[0] == "acme-mcp"
 

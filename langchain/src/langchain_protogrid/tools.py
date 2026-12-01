@@ -5,8 +5,8 @@ import json
 import os
 from typing import Any, Literal
 
-from langchain_core.tools import BaseTool
-from protogrid import AsyncProtogridClient, ProtogridClient, ProtogridError
+from langchain_core.tools import ArgsSchema, BaseTool
+from protogrid import AsyncProtogridClient, Extension, GateResponse, ProtogridClient, ProtogridError, SearchResult
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, SecretStr
 
 from .rules import DEFAULT_RULES, Rules
@@ -42,7 +42,7 @@ class SearchInput(BaseModel):
     )
 
 
-def _summary(r: dict[str, Any]) -> dict[str, Any]:
+def _summary(r: SearchResult) -> dict[str, Any]:
     return {
         "name": r["name"],
         "title": r.get("title"),
@@ -65,16 +65,16 @@ class ProtogridSearch(_Registry):
         "R1 needs a key, R2 needs a sign-in, L0 a local package), quality score and flags, whether its owner is verified, "
         "the MCP extensions it uses (apps for UI views, skills, tasks, events), and the tools that matched."
     )
-    args_schema: type[BaseModel] = SearchInput
+    args_schema: ArgsSchema | None = SearchInput
 
-    def _run(self, query: str, limit: int = 5, extensions: list[str] | None = None, **_: Any) -> str:
+    def _run(self, query: str, limit: int = 5, extensions: list[Extension] | None = None, **_: Any) -> str:
         try:
             res = self._client().search(query, limit=limit, extensions=extensions or None)
         except ProtogridError as e:
             return json.dumps({"error": e.code, "status": e.status})
         return json.dumps([_summary(r) for r in res["results"]], ensure_ascii=False)
 
-    async def _arun(self, query: str, limit: int = 5, extensions: list[str] | None = None, **_: Any) -> str:
+    async def _arun(self, query: str, limit: int = 5, extensions: list[Extension] | None = None, **_: Any) -> str:
         async with self._aclient() as c:
             try:
                 res = await c.search(query, limit=limit, extensions=extensions or None)
@@ -93,10 +93,10 @@ class ProtogridGate(_Registry):
 
     name: str = "protogrid_gate"
     description: str = "Check whether an MCP server passes the rules its owner set for this agent before using it. Returns pass or fail with every broken rule."
-    args_schema: type[BaseModel] = GateInput
+    args_schema: ArgsSchema | None = GateInput
     rules: Rules = DEFAULT_RULES
 
-    def _answer(self, gate: dict[str, Any]) -> str:
+    def _answer(self, gate: GateResponse) -> str:
         return json.dumps(
             {
                 "server": gate["server"],

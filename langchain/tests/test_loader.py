@@ -92,7 +92,8 @@ async def test_loads_a_passing_server_with_its_secret_and_calls_it(mcp_url):
     SEEN_AUTH.clear()
     tools = await load_tools(servers=["io.github.acme/mail"], secrets={"MAIL_TOKEN": TOKEN}, registry=reg, report=report)
     assert sorted(t.name for t in tools) == ["mail_ping", "mail_send"]
-    assert tools[0].metadata["protogrid_server"] == "io.github.acme/mail" and tools[0].metadata["protogrid_tools_hash"] == "h1"
+    meta = tools[0].metadata or {}
+    assert meta["protogrid_server"] == "io.github.acme/mail" and meta["protogrid_tools_hash"] == "h1"
     send = next(t for t in tools if t.name == "mail_send")
     assert "sent to a@b.c" in str(await send.ainvoke({"to": "a@b.c"}))
     assert f"Bearer {TOKEN}" in SEEN_AUTH

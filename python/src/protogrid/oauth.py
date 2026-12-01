@@ -92,7 +92,8 @@ class ConsentHandler:
     redirect_url: str
     on_authorization_url: Callable[[str], Awaitable[None]]
     wait_for_code: Callable[[], Awaitable[CodeResult]]
-    close: Callable[[], None] | None = None
+    close: Callable[[], None] = lambda: None
+    """Frees what the handler holds (the loopback server); a no-op when it holds nothing."""
 
 
 def loopback_consent(*, host: str = "127.0.0.1", port: int = 0, path: str = "/callback", on_authorization_url: Callable[[str], Awaitable[None]] | None = None, timeout: float = 300.0, success_html: str = "<!doctype html><title>Authorized</title><p>Authorization received. You can close this tab.</p>") -> ConsentHandler:
@@ -120,7 +121,7 @@ def loopback_consent(*, host: str = "127.0.0.1", port: int = 0, path: str = "/ca
                 result["error"] = f"{q.get('error', ['no code in redirect'])[0]} {q.get('error_description', [''])[0]}".strip()
             got.set()
 
-        def log_message(self, *a: Any) -> None:
+        def log_message(self, format: str, *args: Any) -> None:
             pass
 
     HTTPServer.allow_reuse_address = True
@@ -194,7 +195,7 @@ def oauth_provider(server_name: str, server_url: str, *, store: TokenStore, cons
         grant_types=["authorization_code", "refresh_token"],
         response_types=["code"],
         token_endpoint_auth_method="none",
-        **({"scope": scope} if scope else {}),
+        scope=scope or None,
     )
     kwargs: dict[str, Any] = {}
     if client_metadata_url:

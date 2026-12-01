@@ -11,7 +11,7 @@ from fastmcp.client import Client
 from fastmcp.client.transports import SSETransport, StreamableHttpTransport
 from langchain.mcp import MCPAdapter, as_langchain_tool
 from langchain_core.tools import BaseTool
-from protogrid import AsyncProtogridClient, ProtogridError
+from protogrid import DEFAULT_BASE_URL, AsyncProtogridClient, ProtogridError
 from protogrid.connect import resolve_entry
 from protogrid.secrets import placeholders_in
 
@@ -97,7 +97,7 @@ async def load_tools(
         raise ValueError("give either a query or a list of servers")
     out = report if report is not None else LoadReport()
     own = registry is None
-    reg = registry or AsyncProtogridClient(**{k: v for k, v in {"api_key": api_key, "base_url": base_url}.items() if v is not None}, user_agent="langchain-protogrid")
+    reg = registry or AsyncProtogridClient(base_url or DEFAULT_BASE_URL, api_key=api_key, user_agent="langchain-protogrid")
     tools: list[BaseTool] = []
     try:
         names = list(servers) if servers is not None else [r["name"] for r in (await reg.search(query or "", limit=candidates, class_=[c for c in rules.classes if c != "L0"], paid=rules.paid))["results"]]
